@@ -1,0 +1,24 @@
+﻿@model List<IDPUpload_Portal.Models.Category>
+
+@{
+    ViewData["Title"] = "Categories";
+}
+
+<div class="container mt-4">
+    <h2>Select Category & Upload</h2>
+
+    <form method="get" asp-action="UploadForm" asp-controller="Upload">
+        <div class="form-group mb-3">
+            <label for="category" class="form-label">Select Category:</label>
+            <select id="category" name="categoryId" class="form-control" required>
+                <option value="">-- Select Category --</option>
+                @foreach (var cat in Model)
+                {
+                    <option value="@cat.Category_ID">@cat.CategoryName</option>
+                }
+            </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Go to Upload</button>
+    </form>
+</div>

@@ -1,0 +1,226 @@
+@model List<IDPUpload_Portal.Models.CategoryMetadata>
+@{
+    ViewData["Title"] = "Upload Form";
+}
+
+<div class="container mt-4">
+    <h2>Upload for Category: @ViewBag.CategoryName</h2>
+    <div id="alertContainer"></div>
+
+    <form id="uploadForm"
+          enctype="multipart/form-data"
+          method="post"
+          asp-action="Submit"
+          asp-controller="Upload">
+
+        <input type="hidden" name="categoryId" value="@ViewBag.CategoryID" />
+
+        <!-- Metadata fields -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>Required Fields</h5>
+            </div>
+            <div class="card-body">
+                <div id="dynamicFields">
+                    @if (Model != null && Model.Count > 0)
+                    {
+                        foreach (var field in Model)
+                        {
+                            <div class="form-group mb-3">
+                                <label for="field_@field.FieldName" class="form-label">
+                                    @field.FieldName <span class="text-danger">*</span>
+                                </label>
+                                <input type="text"
+                                       id="field_@field.FieldName"
+                                       name="fieldData[@field.FieldName]"
+                                       class="form-control dynamic-field"
+                                       required />
+                                <div class="invalid-feedback">
+                                    @field.FieldName is required.
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted">No metadata fields available for this category.</p>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- File upload -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>File Upload</h5>
+            </div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label for="zipFile" class="form-label">
+                        Upload Zip File <span class="text-danger">*</span>
+                    </label>
+                    <input type="file"
+                           id="zipFile"
+                           name="file"
+                           class="form-control"
+                           accept=".zip"
+                           required />
+                    <div class="form-text">Only .zip files are allowed.</div>
+                    <div id="fileError" class="text-danger mt-2" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="d-flex justify-content-between">
+            <a href="@Url.Action("Index", "Home")" class="btn btn-secondary">
+                Back to Categories
+            </a>
+            <button type="submit" id="submitBtn" class="btn btn-primary" disabled>
+                <span id="submitSpinner"
+                      class="spinner-border spinner-border-sm me-2"
+                      style="display: none;"></span>
+                Submit
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const form = document.getElementById('uploadForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const zipFileInput = document.getElementById('zipFile');
+        const dynamicFields = document.querySelectorAll('.dynamic-field');
+        const fileError = document.getElementById('fileError');
+        const alertContainer = document.getElementById('alertContainer');
+
+        function showAlert(message, type = 'danger') {
+            alertContainer.innerHTML = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>`;
+        }
+
+        function validateForm() {
+            let allFieldsFilled = true;
+            let validFile = false;
+
+            // Check all dynamic fields
+            dynamicFields.forEach(field => {
+                if (!field.value.trim()) {
+                    allFieldsFilled = false;
+                }
+            });
+
+            // Check file upload
+            if (zipFileInput.files.length > 0) {
+                const file = zipFileInput.files[0];
+                const fileName = file.name.toLowerCase();
+
+                if (fileName.endsWith('.zip')) {
+                    validFile = true;
+                    fileError.style.display = 'none';
+                } else {
+                    validFile = false;
+                    fileError.textContent = 'Please select a valid .zip file.';
+                    fileError.style.display = 'block';
+                }
+            }
+
+            // Enable/disable submit button
+            submitBtn.disabled = !(allFieldsFilled && validFile);
+        }
+
+        // Add event listeners
+        dynamicFields.forEach(field => {
+            field.addEventListener('input', validateForm);
+        });
+
+        zipFileInput.addEventListener('change', function () {
+            validateForm();
+            if (this.files.length > 0) {
+                const file = this.files[0];
+                const fileName = file.name.toLowerCase();
+                if (!fileName.endsWith('.zip')) {
+                    showAlert(
+                        'Warning: Only .zip files are allowed. Please select a valid zip file.',
+                        'warning'
+                    );
+                }
+            }
+        });
+
+        // Handle form submission
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (submitBtn.disabled) {
+                return;
+            }
+
+            // Show loading state
+            const submitSpinner = document.getElementById('submitSpinner');
+            submitSpinner.style.display = 'inline-block';
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
+
+            // Create FormData object
+            const formData = new FormData(form);
+            
+            // Manually add form fields to ensure proper formatting
+            dynamicFields.forEach(field => {
+                const fieldName = field.name; // This should be fieldData[FieldName]
+                formData.set(fieldName, field.value);
+            });
+
+            // Log form data for debugging
+            for (let [key, value] of formData.entries()) {
+                console.log(key, value);
+            }
+
+            // Get the request verification token using plain JavaScript
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            
+            // Submit via AJAX
+            fetch(form.action, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'RequestVerificationToken': token,
+                    'Accept': 'application/json'
+                }
+            })
+                .then(response => {
+                    if (!response.ok) {
+                        return response.json().then(err => Promise.reject(err));
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    showAlert(
+                        'Form submitted successfully! Your data has been sent to the Azure Function for processing.',
+                        'success'
+                    );
+                    form.reset();
+                    validateForm();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    showAlert(
+                        error.error || 'An error occurred while submitting the form. Please try again.',
+                        'danger'
+                    );
+                })
+                .finally(() => {
+                    // Reset button state
+                    submitSpinner.style.display = 'none';
+                    submitBtn.innerHTML = 'Submit';
+                    validateForm();
+                });
+        });
+
+        // Initial validation
+        validateForm();
+    });
+</script>
